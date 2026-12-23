@@ -13,7 +13,6 @@ open_links_from_file() {
     FILE="${FILE/#\~/$HOME}"
 
     if [ ! -f "$FILE" ]; then
-        echo
         echo "Error: File '$FILE' not found."
         return
     fi
@@ -27,23 +26,23 @@ open_links_from_file() {
     fi
 
     if [ "${ext,,}" != ".txt" ]; then
-        echo
         echo "Notice: '$ext' files are not supported yet. Currently only .txt is handled."
         return
     fi
 
-    # Extract links
+    # Extract links, ignoring any line that has '//' before the https:// link
     local links
-    links=$(grep -Eo '(^|[[:space:]]+)https://[^[:space:]]+' "$FILE" | sed -E 's/^[[:space:]]+//')
+    links=$(grep -E '(^|[[:space:]]+)https://[^[:space:]]+' "$FILE" \
+        | grep -Ev '//[[:space:]]*https://' \
+        | grep -Eo '(^|[[:space:]]+)https://[^[:space:]]+' \
+        | sed -E 's/^[[:space:]]+//')
 
     if [ -z "$links" ]; then
-        echo
-        echo "No https:// links found in '$FILE'."
+        echo "No active https:// links found in '$FILE' (all may be commented out with //)."
         return
     fi
 
     local first_link=true
-    echo
     while IFS= read -r url; do
         [ -z "$url" ] && continue
         echo "Opening: $url"
@@ -57,19 +56,30 @@ open_links_from_file() {
         fi
     done <<< "$links"
 
-    echo
-    echo "Done! All links have been sent to your browser."
+    echo "Done! All active links have been sent to your browser."
 }
 
-# Main interactive loop
+# Display header ONCE at startup
+clear
+echo "=========================================="
+echo "        Auto-Open Links Tool"
+echo "=========================================="
+echo "Scans a file for https:// links and opens"
+echo "them in your default browser (first link in"
+echo "a window, the rest as new tabs)."
+echo
+echo "Tips:"
+echo " - Option 1 accepts a file path or drag & drop."
+echo " - To skip/omit a link, add '// ' before it"
+echo "   (e.g. // https://example.com)."
+echo "=========================================="
+
+# Main interactive loop (no clearing, prints menu after every operation)
 while true; do
-    clear
-    echo "=========================================="
-    echo "        Auto-Open Links Tool"
-    echo "=========================================="
-    echo "Current file type: $file_type"
+    echo
     echo "------------------------------------------"
-    echo "1. Open links from a file (path or drag & drop)"
+    echo "Current file type: $file_type"
+    echo "1. Open links"
     echo "2. Change file type (default: .txt)"
     echo "0. Exit"
     echo "------------------------------------------"
@@ -77,19 +87,14 @@ while true; do
 
     case "$choice" in
         1)
-            echo
             read -er -p "Enter file path (or drag & drop): " input_file
             open_links_from_file "$input_file"
-            echo
-            read -rp "Press Enter to return to the menu..."
             ;;
         2)
-            echo
             read -rp "Enter file type (e.g. .txt, .md, .csv) [default: .txt]: " new_type
             if [ -z "$new_type" ]; then
                 file_type=".txt"
             else
-                # Add a leading dot if the user forgot it
                 [[ "$new_type" != .* ]] && new_type=".$new_type"
                 file_type="$new_type"
             fi
@@ -97,17 +102,13 @@ while true; do
             if [ "${file_type,,}" != ".txt" ]; then
                 echo "Note: Only .txt extraction is currently implemented."
             fi
-            echo
-            read -rp "Press Enter to return to the menu..."
             ;;
         0)
             echo "Goodbye!"
             exit 0
             ;;
         *)
-            echo
             echo "Invalid option. Please enter 1, 2, or 0."
-            read -rp "Press Enter to try again..."
             ;;
     esac
 done

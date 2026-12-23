@@ -12,7 +12,6 @@ function Open-LinksFromFile {
     }
 
     if (-not (Test-Path -LiteralPath $File -PathType Leaf)) {
-        Write-Host ""
         Write-Host "Error: File '$File' not found." -ForegroundColor Red
         return
     }
@@ -24,27 +23,27 @@ function Open-LinksFromFile {
     }
 
     if ($ext.ToLower() -ne ".txt") {
-        Write-Host ""
         Write-Host "Notice: '$ext' files are not supported yet. Currently only .txt is handled." -ForegroundColor Yellow
         return
     }
 
-    # Extract links
+    # Extract links, skipping any link preceded by '//' (e.g. '// https://...')
     $content = Get-Content -LiteralPath $File
     $links = foreach ($line in $content) {
+        if ($line -match '//\s*https://') {
+            continue
+        }
         [regex]::Matches($line, '(?:^|\s+)(https://\S+)') | ForEach-Object {
             $_.Groups[1].Value
         }
     }
 
     if (-not $links) {
-        Write-Host ""
-        Write-Host "No https:// links found in '$File'." -ForegroundColor Yellow
+        Write-Host "No active https:// links found in '$File' (all may be commented out with //)." -ForegroundColor Yellow
         return
     }
 
     $firstLink = $true
-    Write-Host ""
     foreach ($url in $links) {
         Write-Host "Opening: $url"
         Start-Process $url
@@ -57,19 +56,30 @@ function Open-LinksFromFile {
         }
     }
 
-    Write-Host ""
-    Write-Host "Done! All links have been sent to your browser." -ForegroundColor Green
+    Write-Host "Done! All active links have been sent to your browser." -ForegroundColor Green
 }
 
-# Main interactive loop
+# Display header ONCE at startup
+Clear-Host
+Write-Host "=========================================="
+Write-Host "        Auto-Open Links Tool"
+Write-Host "=========================================="
+Write-Host "Scans a file for https:// links and opens"
+Write-Host "them in your default browser (first link in"
+Write-Host "a window, the rest as new tabs)."
+Write-Host ""
+Write-Host "Tips:"
+Write-Host " - Option 1 accepts a file path or drag & drop."
+Write-Host " - To skip/omit a link, add '// ' before it"
+Write-Host "   (e.g. // https://example.com)."
+Write-Host "=========================================="
+
+# Main interactive loop (no clearing, prints menu after every operation)
 while ($true) {
-    Clear-Host
-    Write-Host "=========================================="
-    Write-Host "        Auto-Open Links Tool"
-    Write-Host "=========================================="
-    Write-Host "Current file type: $fileType"
+    Write-Host ""
     Write-Host "------------------------------------------"
-    Write-Host "1. Open links from a file (path or drag & drop)"
+    Write-Host "Current file type: $fileType"
+    Write-Host "1. Open links"
     Write-Host "2. Change file type (default: .txt)"
     Write-Host "0. Exit"
     Write-Host "------------------------------------------"
@@ -77,14 +87,10 @@ while ($true) {
 
     switch ($choice) {
         "1" {
-            Write-Host ""
             $inputFile = Read-Host "Enter file path (or drag & drop)"
             Open-LinksFromFile -File $inputFile
-            Write-Host ""
-            Read-Host "Press Enter to return to the menu"
         }
         "2" {
-            Write-Host ""
             $newType = Read-Host "Enter file type (e.g. .txt, .md, .csv) [default: .txt]"
             if ([string]::IsNullOrWhiteSpace($newType)) {
                 $fileType = ".txt"
@@ -98,17 +104,13 @@ while ($true) {
             if ($fileType.ToLower() -ne ".txt") {
                 Write-Host "Note: Only .txt extraction is currently implemented." -ForegroundColor Yellow
             }
-            Write-Host ""
-            Read-Host "Press Enter to return to the menu"
         }
         "0" {
             Write-Host "Goodbye!"
             exit 0
         }
         default {
-            Write-Host ""
             Write-Host "Invalid option. Please enter 1, 2, or 0." -ForegroundColor Red
-            Read-Host "Press Enter to try again"
         }
     }
 }
